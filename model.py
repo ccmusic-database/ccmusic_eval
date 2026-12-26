@@ -35,7 +35,7 @@ class Net:
             raise ValueError(f"Unsupported model {backbone}.")
 
         self.output_size = 512
-        self.imgnet_ver = imgnet_ver
+        self.imgnet_ver = "train" if imgnet_ver == "v1" else "test"
         self.training = bool(weight_path == "")
         self.full_finetune = bool(train_mode > 0)
         self.type, self.weight_url, self.input_size = self._model_info(backbone)
