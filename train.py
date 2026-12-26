@@ -6,12 +6,14 @@ import torch.utils.data
 import torch.optim as optim
 import torch.nn.functional as F
 from datetime import datetime
+
 # from sklearn.metrics import classification_report, accuracy_score, confusion_matrix
 from plot import np, plot_f1, plot_loss, plot_confusion_matrix
 from utils import os, torch, tqdm, to_cuda, save_to_csv
 from data import DataLoader, prepare_data, load_data
 from model import Net, sp_loss, TRAIN_MODES, compute_f1
 from trans_model import t_Net
+
 
 def eval_model(
     model: Net,
@@ -42,12 +44,12 @@ def eval_model(
             inputs, labels = to_cuda(data[data_col]), to_cuda(data[label_col])
             outputs = model.forward(inputs)
             predicts = F.sigmoid(outputs)
-            
+
             frame_f1_mean = compute_f1(predicts, labels)
             f1.append(frame_f1_mean)
         valid_f1 = sum(f1) / len(f1)
         print(f"Validation F1 : {valid_f1:.2f}")
-    
+
     train_f1, valid_f1 = train_f1.cpu().numpy(), valid_f1.cpu().numpy()
 
     save_to_csv(f"{log_dir}/f1.csv", [train_f1, valid_f1, learning_rate])
@@ -74,10 +76,10 @@ def test_model(
     label_col: str,
     log_dir: str,
 ):
-    if 'vit' in backbone or 'swin' in backbone:
+    if "vit" in backbone or "swin" in backbone:
         model = t_Net(backbone, 0, cls_num, ori_T, weight_path=f"{log_dir}/save.pt")
     else:
-        model = Net(backbone, 0, cls_num, ori_T,  weight_path=f"{log_dir}/save.pt")
+        model = Net(backbone, 0, cls_num, ori_T, weight_path=f"{log_dir}/save.pt")
 
     f1 = []
     with torch.no_grad():
@@ -86,7 +88,7 @@ def test_model(
             labels: torch.Tensor = to_cuda(data[label_col])
             outputs = model.forward(inputs)
             predicts = F.sigmoid(outputs)
-            
+
             frame_f1_mean = compute_f1(predicts, labels)
             f1.append(frame_f1_mean)
         test_f1 = sum(f1) / len(f1)
@@ -133,14 +135,15 @@ Best eval f1  : {round(best_eval_f1, 2)}%
     # np.savetxt(f"{log_dir}/mat.csv", cm, delimiter=",", encoding="utf-8")
     # plot_confusion_matrix(cm, classes, log_dir)
     # print(f"{cls_report}\nConfusion matrix :\n{cm.round(3)}\n{log}")
-    with open(f'{log_dir}/test_f1.txt', 'w') as f:
+    with open(f"{log_dir}/test_f1.txt", "w") as f:
         f.write(str(test_f1.cpu().numpy()))
+
 
 def save_history(
     log_dir: str,
     testLoader: DataLoader,
     # classes: list,
-    cls_num: int, 
+    cls_num: int,
     start_time: str,
     dataset: str,
     subset: str,
@@ -150,7 +153,7 @@ def save_history(
     imgnet_ver: str,
     train_mode: int,
     batch_size: int,
-    ori_T: int
+    ori_T: int,
 ):
     finish_time = datetime.now()
     # cls_report, cm = test_model(
@@ -162,7 +165,7 @@ def save_history(
     #     log_dir,
     # )
     test_f1 = test_model(
-       backbone,
+        backbone,
         testLoader,
         # classes,
         cls_num,
@@ -198,7 +201,7 @@ def save_history(
 
 
 def train(
-    data_col: str, # mel, cqt or chroma
+    data_col: str,  # mel, cqt or chroma
     backbone: str,
     dataset: str = "ccmusic-database/Guzheng_Tech99",
     subset: str = "eval",
@@ -213,12 +216,12 @@ def train(
     # prepare data, we is for sp_loss
     ds, we = prepare_data(dataset, subset, label_col)
     # init model
-    temp = next(iter(ds['train']))
+    temp = next(iter(ds["train"]))
 
     cls_num = len(temp[label_col])
 
     original_T = len(temp[label_col][0])
-    if 'vit' in backbone or 'swin' in backbone:
+    if "vit" in backbone or "swin" in backbone:
         model = t_Net(backbone, train_mode, cls_num, original_T, imgnet_ver)
     else:
         model = Net(backbone, train_mode, cls_num, original_T, imgnet_ver)
@@ -261,9 +264,8 @@ def train(
     os.makedirs(log_dir, exist_ok=True)
     save_to_csv(f"{log_dir}/loss.csv", ["loss_list"])
     save_to_csv(f"{log_dir}/f1.csv", ["tra_f1_list", "val_f1_list", "lr_list"])
-    
-    print(f"Start training {backbone} at {start_time.strftime('%Y-%m-%d %H:%M:%S')}...")
 
+    print(f"Start training {backbone} at {start_time.strftime('%Y-%m-%d %H:%M:%S')}...")
 
     # loop over the dataset multiple times
     for ep in range(epochs):
@@ -307,9 +309,20 @@ def train(
         )
         scheduler.step(loss.item())
 
-    save_history(log_dir, tesLoader, cls_num, start_time, dataset,
-        subset, data_col, label_col, backbone, imgnet_ver, train_mode,
-        batch_size, original_T
+    save_history(
+        log_dir,
+        tesLoader,
+        cls_num,
+        start_time,
+        dataset,
+        subset,
+        data_col,
+        label_col,
+        backbone,
+        imgnet_ver,
+        train_mode,
+        batch_size,
+        original_T,
     )
 
 

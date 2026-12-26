@@ -37,7 +37,9 @@ def transform(example_batch: dict, data_column: str, label_column: str, img_size
     return example_batch
 
 
-def get_weight(Ytr: np.ndarray):  # (2493, 258, 6) -> (data_sample, T, IPT). 6 should be 7?
+def get_weight(
+    Ytr: np.ndarray,
+):  # (2493, 258, 6) -> (data_sample, T, IPT). 6 should be 7?
     # This func is for sp loss
     mp = Ytr[:].sum(0).sum(0)  # (6,)
     mmp = mp.astype(np.float32) / mp.sum()
@@ -55,10 +57,10 @@ def prepare_data(dataset: str, subset: str, label_col: str):
     )
     Ytr = []
     for item in tqdm(ds["train"], desc="Loading trainset..."):
-        Ytr.append(item[label_col]) # training data dample: 2486
+        Ytr.append(item[label_col])  # training data dample: 2486
 
-    Ytr = np.array(Ytr) # [2486, 7, 258]
-    inverse_feq = get_weight(Ytr.transpose(0, 2, 1)) # [2486, 258, 7]
+    Ytr = np.array(Ytr)  # [2486, 7, 258]
+    inverse_feq = get_weight(Ytr.transpose(0, 2, 1))  # [2486, 258, 7]
     # inverse_feq = []
     return ds, inverse_feq
 
@@ -81,9 +83,9 @@ def load_data(
 
     trainset = ds["train"].with_transform(
         partial(
-            transform, # for data agumentation
-            data_column=data_col, # mel, cqt, chroma
-            label_column=label_col, # == label
+            transform,  # for data agumentation
+            data_column=data_col,  # mel, cqt, chroma
+            label_column=label_col,  # == label
             img_size=input_size,
         )
     )
@@ -104,7 +106,7 @@ def load_data(
         )
     )
     # num_workers = os.cpu_count() // 2
-    num_workers = 0 
+    num_workers = 0
     traLoader = DataLoader(
         trainset,
         batch_size=bs,

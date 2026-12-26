@@ -7,10 +7,14 @@ import torchvision.models as models
 from modelscope.msdatasets import MsDataset
 from utils import download
 import itertools
+
 TRAIN_MODES = ["linear_probe", "full_finetune", "no_pretrain"]
 
+
 class Interpolate(nn.Module):
-    def __init__(self, size=None, scale_factor=None, mode='bilinear', align_corners=False):
+    def __init__(
+        self, size=None, scale_factor=None, mode="bilinear", align_corners=False
+    ):
         super(Interpolate, self).__init__()
         self.size = size
         self.scale_factor = scale_factor
@@ -18,8 +22,14 @@ class Interpolate(nn.Module):
         self.align_corners = align_corners
 
     def forward(self, x):
-        return F.interpolate(x, size=self.size, scale_factor=self.scale_factor,
-                             mode=self.mode, align_corners=self.align_corners)
+        return F.interpolate(
+            x,
+            size=self.size,
+            scale_factor=self.scale_factor,
+            mode=self.mode,
+            align_corners=self.align_corners,
+        )
+
 
 class t_Net:
     def __init__(
@@ -42,14 +52,14 @@ class t_Net:
         self.full_finetune = bool(train_mode > 0)
         self.type, self.weight_url, self.input_size = self._model_info(backbone)
         self.model: torch.nn.Module = eval("models.%s()" % backbone)
-        
+
         self.ori_T = ori_T
-        
-        if self.type == 'vit':
+
+        if self.type == "vit":
             self.hidden_dim = self.model.hidden_dim
             self.class_token = nn.Parameter(torch.zeros(1, 1, self.hidden_dim))
-        
-        elif self.type == 'swin_transformer':
+
+        elif self.type == "swin_transformer":
             self.hidden_dim = 768
 
         self.cls_num = cls_num
@@ -79,14 +89,12 @@ class t_Net:
                 if torch.cuda.is_available()
                 else torch.load(weight_path, map_location="cpu")
             )
-            self.model.load_state_dict(checkpoint['model'], False)
-            self.classifier.load_state_dict(checkpoint['classifier'], False)
+            self.model.load_state_dict(checkpoint["model"], False)
+            self.classifier.load_state_dict(checkpoint["classifier"], False)
             if torch.cuda.is_available():
                 self.model = self.model.cuda()
                 self.classifier = self.classifier.cuda()
             self.model.eval()
-    
-
 
     def _get_backbone(self, backbone_ver, backbone_list):
         for backbone_info in backbone_list:
@@ -120,33 +128,38 @@ class t_Net:
 
     def _create_classifier(self):
         original_T_size = self.ori_T
-        self.avgpool = nn.AdaptiveAvgPool2d((1, None)) # F -> 1 
+        self.avgpool = nn.AdaptiveAvgPool2d((1, None))  # F -> 1
         upsample_module = nn.Sequential(
             # nn.AdaptiveAvgPool2d((1, None)), # F -> 1
-            
-            nn.ConvTranspose2d(self.hidden_dim, 256, kernel_size=(1,4), stride=(1,2), padding=(0,1)),
+            nn.ConvTranspose2d(
+                self.hidden_dim, 256, kernel_size=(1, 4), stride=(1, 2), padding=(0, 1)
+            ),
             nn.ReLU(inplace=True),
             nn.BatchNorm2d(256),
-
-            nn.ConvTranspose2d(256, 128, kernel_size=(1,4), stride=(1,2), padding=(0,1)),
+            nn.ConvTranspose2d(
+                256, 128, kernel_size=(1, 4), stride=(1, 2), padding=(0, 1)
+            ),
             nn.ReLU(inplace=True),
             nn.BatchNorm2d(128),
-
-            nn.ConvTranspose2d(128, 64, kernel_size=(1,4), stride=(1,2), padding=(0,1)),
+            nn.ConvTranspose2d(
+                128, 64, kernel_size=(1, 4), stride=(1, 2), padding=(0, 1)
+            ),
             nn.ReLU(inplace=True),
             nn.BatchNorm2d(64),
-
-            nn.ConvTranspose2d(64, 32, kernel_size=(1,4), stride=(1,2), padding=(0,1)),
+            nn.ConvTranspose2d(
+                64, 32, kernel_size=(1, 4), stride=(1, 2), padding=(0, 1)
+            ),
             nn.ReLU(inplace=True),
             nn.BatchNorm2d(32),
-
             # input for Interp: [bsz, C, 1, T]
-            Interpolate(size=(1, original_T_size), mode='bilinear', align_corners=False),
+            Interpolate(
+                size=(1, original_T_size), mode="bilinear", align_corners=False
+            ),
             # classifier
-            nn.Conv2d(32, 32, kernel_size=(1,1)),
+            nn.Conv2d(32, 32, kernel_size=(1, 1)),
             nn.ReLU(inplace=True),
             nn.BatchNorm2d(32),
-            nn.Conv2d(32, self.cls_num, kernel_size=(1,1)) 
+            nn.Conv2d(32, self.cls_num, kernel_size=(1, 1)),
         )
 
         return upsample_module
@@ -156,9 +169,8 @@ class t_Net:
         if self.type == "vit":
             self.classifier = self._create_classifier()
 
-        elif self.type == 'swin_transformer':
+        elif self.type == "swin_transformer":
             self.classifier = self._create_classifier()
-
 
         for parma in self.classifier.parameters():
             parma.requires_grad = True
@@ -170,33 +182,33 @@ class t_Net:
         if torch.cuda.is_available():
             x = x.cuda()
 
-        if self.type == 'vit':
+        if self.type == "vit":
             x = self.model._process_input(x)
             batch_class_token = self.class_token.expand(x.size(0), -1, -1).cuda()
             x = torch.cat([batch_class_token, x], dim=1)
             x = self.model.encoder(x)
-            x = x[:, 1:].permute(0, 2, 1) 
-            x = x.unsqueeze(2)  
-            x = self.classifier(x).squeeze() # # x shape: [bsz, hidden_dim, 1, seq_len]
+            x = x[:, 1:].permute(0, 2, 1)
+            x = x.unsqueeze(2)
+            x = self.classifier(x).squeeze()  # # x shape: [bsz, hidden_dim, 1, seq_len]
             return x
 
-        elif self.type == 'swin_transformer':
-            x = self.model.features(x) # [B, H, W, C]
+        elif self.type == "swin_transformer":
+            x = self.model.features(x)  # [B, H, W, C]
             x = x.permute(0, 3, 1, 2)
-            x = self.avgpool(x) # [B, C, 1, W]
+            x = self.avgpool(x)  # [B, C, 1, W]
             x = self.classifier(x).squeeze()
             return x
 
-
-
     def parameters(self):
         if self.full_finetune:
-            return itertools.chain(self.model.parameters(), self.classifier.parameters())
+            return itertools.chain(
+                self.model.parameters(), self.classifier.parameters()
+            )
         else:
             return self.classifier.parameters()
 
     def state_dict(self):
         return {
-        'model': self.model.state_dict(),
-        'classifier': self.classifier.state_dict()
-    }
+            "model": self.model.state_dict(),
+            "classifier": self.classifier.state_dict(),
+        }
