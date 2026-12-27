@@ -152,7 +152,7 @@ class Net:
 
     def _model_info(self, backbone: str):
         backbone_list = MsDataset.load(
-            "monetjoe/cv_backbones",
+            "ccmusic-database/cv_backbones",
             split=self.imgnet_ver,
             cache_dir="./__pycache__",
             # download_mode="force_redownload",
